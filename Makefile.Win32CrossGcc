@@ -1,0 +1,22 @@
+# Unix to Win32 cross comipling with mingw-w64
+XPRE = /usr/pkg/cross/i686-w64-mingw32/bin/i686-w64-mingw32
+
+TARGET = vlink_sym.exe
+DIR = Win32
+MD = mkdir
+RM = rm -f
+
+CC = $(XPRE)-gcc
+CCOUT = -o $(DUMMYVARIABLE)    # produces the string "-o "
+CFLAGS = -std=c9x -O2 -fomit-frame-pointer -c
+CONFIG =
+
+LD = $(CC)
+LDOUT = -o $(DUMMYVARIABLE)    # produces the string "-o "
+LDOPTS =
+LIBS =
+
+vlink.exe: $(TARGET)
+	$(XPRE)-strip -o $@ $<
+
+include make.rules
