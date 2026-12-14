@@ -15,5 +15,3 @@ gradle-app.setting
 
 java_pid*
 *.o
-
-/gradle/wrapper/gradle-wrapper.jar
