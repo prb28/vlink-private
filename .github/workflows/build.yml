@@ -1,4 +1,4 @@
-name: Build vlink
+name: Build vlink (WebAssembly)
 
 on:
   push:
@@ -10,45 +10,46 @@ on:
 permissions:
   contents: read
 
+env:
+  # Pinned so that every build uses the same compiler and runtime
+  EMSDK_VERSION: "7.0.5"
+
 jobs:
   build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: windows
-            os: windows-latest
-            gradle: .\gradlew.bat
-          # Apple Silicon runner: Gradle cross-compiles with "-arch x86_64"
-          - name: macos
-            os: macos-latest
-            gradle: sh ./gradlew
-          # Pinned rather than ubuntu-latest, so the binary also runs on older glibc versions
-          - name: linux
-            os: ubuntu-24.04
-            gradle: sh ./gradlew
+    name: wasm
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-node@v6
         with:
-          distribution: temurin
-          java-version: "25"
+          node-version: "22"
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
 
       - name: Build
-        run: ${{ matrix.gradle }} vlinkX86_64Executable --console=plain
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make -f Makefile.wasm
+          mkdir -p dist
+          cp vlink_wasm.js vlink_wasm.wasm dist/
 
-      - name: Upload executable
+      - name: Test
+        run: node wasm/test.js dist/vlink_wasm.js
+
+      - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: vlink-${{ matrix.name }}-x86_64
-          path: build/exe/vlink/x86_64/
+          name: vlink-wasm
+          path: dist/
           if-no-files-found: error
           retention-days: 90
 
-  # Tags only: attach the executables to a GitHub release, which never expires
+  # Tags only: attach the WebAssembly build to a GitHub release, which never expires
   release:
     if: github.ref_type == 'tag'
     needs: build
@@ -58,19 +59,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: vlink-wasm
           path: artifacts
 
       - name: Package
         run: |
           mkdir dist
-          # Artifacts lose the executable bit; tar.gz restores and keeps it
-          for os in linux macos; do
-            name="vlink-$os-x86_64"
-            chmod +x "artifacts/$name/vlink"
-            tar -czf "dist/$name.tar.gz" -C "artifacts/$name" vlink
-          done
-          zip -j dist/vlink-windows-x86_64.zip \
-            artifacts/vlink-windows-x86_64/vlink.exe
+          zip -j dist/vlink-wasm.zip artifacts/vlink_wasm.js artifacts/vlink_wasm.wasm
 
       - name: Publish release
         env:

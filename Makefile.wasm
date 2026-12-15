@@ -1,0 +1,34 @@
+# Unix to WebAssembly cross compiling with Emscripten (emcc)
+# Usage: make -f Makefile.wasm
+# Produces vlink_wasm.js and vlink_wasm.wasm, a Node.js module with direct
+# access to the host file system (see wasm/README.md).
+
+TARGET = vlink_wasm.js
+DIR = objects_wasm
+MD = mkdir -p
+RM = rm -f
+
+CC = emcc
+CCOUT = -o $(DUMMYVARIABLE)	# produces the string "-o "
+CFLAGS = -std=c99 -O2 -c
+CONFIG =
+
+LD = $(CC)
+LDOUT = -o $(DUMMYVARIABLE)	# produces the string "-o "
+LDOPTS = -O2 \
+         -sENVIRONMENT=node -sNODERAWFS=1 \
+         -sMODULARIZE=1 -sEXPORT_NAME=createVlink \
+         -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
+         -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB \
+         -sEXPORTED_RUNTIME_METHODS=callMain \
+         --pre-js wasm/pre.js --extern-post-js wasm/post.js
+LIBS = -lm
+
+include make.rules
+
+clean: wasmclean
+
+wasmclean:
+	$(RM) vlink_wasm.wasm
+
+.PHONY: wasmclean
